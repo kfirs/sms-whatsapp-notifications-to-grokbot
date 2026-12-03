@@ -99,6 +99,10 @@ Every filter is off until you turn it on. Until then, messages on an enabled cha
 
 Each of those can be off, “do not forward”, or “only these”, except the channel switches, the contact lists, and the quiet-hours modes, which have their own on/off controls. The status screen shows which restrictions are on, and each recent row shows the categories that matched.
 
+## Remove notification after forwarding
+
+Optional, **off by default**, and switched on only by you on the Filters screen (**Remove notification after forwarding**). Phones that update from an earlier version keep it off too. When it is on, a WhatsApp notification is dismissed only after every message in it was forwarded with HTTP 2xx. The default SMS app's notification is dismissed only when each of its lines matches an SMS this app forwarded from the same sender; a line that the notification cut off with "…" has to be long, match exactly one forwarded message, and leave nothing but non-digit text hidden. Held, filtered, or failed messages keep their notification. The messages themselves stay in WhatsApp and in your messaging app.
+
 ## Battery
 
 On stock Android, set this app to Unrestricted, as described in [Installing the APK](#installing-the-apk). Samsung, Xiaomi, OPPO, realme, and Huawei phones need the extra switches in the manufacturer notes there. [dontkillmyapp.com](https://dontkillmyapp.com) has the same list by brand. A persistent notification stays up while monitoring is on.

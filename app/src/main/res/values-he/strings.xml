@@ -118,6 +118,7 @@
     <string name="token_removed">האסימון נמחק</string>
     <string name="test_sending">שולח…</string>
     <string name="test_ok">הבדיקה נשלחה (HTTP %1$d).</string>
+    <string name="test_ok_body">הבדיקה נשלחה (HTTP %1$d). תגובה: %2$s</string>
     <string name="test_fail">הבדיקה נכשלה: %1$s</string>
     <string name="secure_store_failed">האחסון המוצפן לא זמין במכשיר הזה, ולכן אי אפשר לשמור את האסימון.</string>
 
@@ -125,6 +126,9 @@
     <string name="channels_title">ערוצים</string>
     <string name="channel_sms">SMS</string>
     <string name="channel_wa">וואטסאפ ווואטסאפ ביזנס</string>
+    <string name="remove_title">הסרת התראה אחרי שליחה</string>
+    <string name="remove_help">כבוי כברירת מחדל. כשמופעל, התראה מוסרת רק אחרי שכל ההודעות שבה הגיעו ל-webhook (HTTP 2xx). ההודעה נשארת בוואטסאפ ובאפליקציית ההודעות. הודעות שסוננו, נעצרו או נכשלו משאירות את ההתראה. גם התראות SMS מאפליקציית ההודעות הראשית מוסרות, כשהאפליקציה מציגה את הטקסט.</string>
+    <string name="remove_toggle">להסיר התראה אחרי שליחה</string>
     <string name="channels_help">שני הערוצים פועלים עד שתכבו אחד מהם.</string>
 
     <string name="mode_off">כבוי</string>
@@ -143,8 +147,21 @@
     <string name="warn_empty_allow">הרשימה ריקה, ולכן כל ההודעות ייעצרו כל עוד המתג דלוק.</string>
     <string name="selected_count">%1$d נבחרו</string>
 
-    <string name="groups_title">קבוצות אנשי קשר</string>
-    <string name="groups_help">קבוצות מפנקס הכתובות של הטלפון. זה נפרד מקבוצות וואטסאפ.</string>
+    <string name="groups_title">קבוצות מפנקס הכתובות (לא וואטסאפ)</string>
+    <string name="groups_help">קבוצות מפנקס הכתובות של הטלפון, כמו My Contacts או מסומנים בכוכב. זה נפרד מקבוצות וואטסאפ, שיש להן אזור משלהן למטה.</string>
+    <string name="hold_wa_group_blocked">קבוצת וואטסאפ חסומה</string>
+    <string name="hold_wa_group_not_selected">קבוצת וואטסאפ שלא נבחרה</string>
+    <string name="restriction_wa_groups">קבוצות וואטסאפ</string>
+    <string name="wa_groups_title">קבוצות וואטסאפ</string>
+    <string name="wa_groups_help">שמות הקבוצות נאספים מהתראות וואטסאפ, גם מהודעות שמסנן עצר. סמנו לכל קבוצה העבר או חסום. שיחות פרטיות לא מושפעות. קבוצות לא מסומנות מועברות, חוץ ממצב רק נבחרות.</string>
+    <string name="wa_groups_mode_block">חסום נבחרות</string>
+    <string name="wa_groups_mode_only">רק נבחרות</string>
+    <string name="wa_groups_warn_none">אף קבוצה לא מסומנת להעברה, ולכן כל הודעות קבוצות הוואטסאפ ייעצרו כל עוד האפשרות פעילה.</string>
+    <string name="wa_groups_empty">עדיין לא נראתה קבוצת וואטסאפ. השמות יופיעו כאן אחרי ההודעה הראשונה מקבוצה.</string>
+    <string name="wa_groups_meta">%1$d הודעות · אחרונה %2$s</string>
+    <string name="wa_groups_forward">העבר</string>
+    <string name="wa_groups_block">חסום</string>
+    <string name="wa_groups_remove">הסר מהרשימה</string>
     <string name="groups_allow">רק הקבוצות האלה</string>
     <string name="groups_block">חסימת הקבוצות האלה</string>
     <string name="groups_empty">לא נמצאו קבוצות אנשי קשר, ולכן בקרת הקבוצות מוסתרת.</string>

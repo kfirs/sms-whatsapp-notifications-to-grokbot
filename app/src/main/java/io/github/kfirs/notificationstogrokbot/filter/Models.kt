@@ -18,6 +18,22 @@ enum class WaChatMode { OFF, ONLY_DIRECT, ONLY_GROUP }
 @Serializable
 enum class QuietMode { OFF, ONLY_DURING, PAUSE_DURING }
 
+@Serializable
+enum class WaGroupMode { OFF, BLOCK_SELECTED, ONLY_SELECTED }
+
+@Serializable
+enum class WaGroupChoice { UNSET, FORWARD, BLOCK }
+
+/** A WhatsApp group seen in a notification. [key] is the normalized name. */
+@Serializable
+data class SeenWaGroup(
+    val key: String,
+    val name: String,
+    val lastSeen: Long,
+    val count: Int = 1,
+    val choice: WaGroupChoice = WaGroupChoice.UNSET,
+)
+
 enum class Category {
     BUSINESS,
     UNKNOWN,
@@ -43,6 +59,8 @@ enum class HoldReason {
     NO_KEYWORD,
     WA_NOT_DIRECT,
     WA_NOT_GROUP,
+    WA_GROUP_BLOCKED,
+    WA_GROUP_NOT_SELECTED,
     QUIET_OUTSIDE,
     QUIET_INSIDE,
     NO_TOKEN,
@@ -63,11 +81,14 @@ data class MonitorSettings(
     val monitorEnabled: Boolean = false,
     val smsEnabled: Boolean = true,
     val whatsappEnabled: Boolean = true,
+    val removeAfterForward: Boolean = false,
     val unknownMode: TriMode = TriMode.OFF,
     val linksMode: TriMode = TriMode.OFF,
     val businessMode: TriMode = TriMode.OFF,
     val keywordMode: TriMode = TriMode.OFF,
     val waChatMode: WaChatMode = WaChatMode.OFF,
+    val waGroupMode: WaGroupMode = WaGroupMode.OFF,
+    val seenWaGroups: List<SeenWaGroup> = emptyList(),
     val quietMode: QuietMode = QuietMode.OFF,
     val quietStartMinute: Int = 22 * 60,
     val quietEndMinute: Int = 7 * 60,
@@ -101,6 +122,7 @@ data class Incoming(
     val waKind: WaKind = WaKind.NOT_WHATSAPP,
     val senderNames: List<String> = emptyList(),
     val senderNumbers: List<String> = emptyList(),
+    val groupName: String? = null,
     val atEpochMs: Long,
 )
 

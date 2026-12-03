@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -20,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +39,8 @@ import io.github.kfirs.notificationstogrokbot.filter.QuietMode
 import io.github.kfirs.notificationstogrokbot.filter.SavedContact
 import io.github.kfirs.notificationstogrokbot.filter.TriMode
 import io.github.kfirs.notificationstogrokbot.filter.WaChatMode
+import io.github.kfirs.notificationstogrokbot.filter.WaGroupChoice
+import io.github.kfirs.notificationstogrokbot.filter.WaGroupMode
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -76,6 +80,13 @@ fun FiltersScreen(vm: MonitorViewModel, onGrantContacts: () -> Unit) {
                 }
                 ToggleRow(stringResource(R.string.channel_wa), settings.whatsappEnabled) {
                     vm.update { it.copy(whatsappEnabled = it.whatsappEnabled.not()) }
+                }
+            }
+        }
+        item {
+            SectionCard(stringResource(R.string.remove_title), stringResource(R.string.remove_help)) {
+                ToggleRow(stringResource(R.string.remove_toggle), settings.removeAfterForward) {
+                    vm.update { it.copy(removeAfterForward = it.removeAfterForward.not()) }
                 }
             }
         }
@@ -168,6 +179,7 @@ fun FiltersScreen(vm: MonitorViewModel, onGrantContacts: () -> Unit) {
                 }
             }
         }
+        item { WaGroupsCard(settings, vm) }
         item { QuietCard(settings, vm) }
     }
 }
@@ -190,39 +202,108 @@ private fun GroupsCard(
                 if (groups.groups.isEmpty()) {
                     Text(stringResource(R.string.groups_empty))
                 } else {
-                    Text(stringResource(R.string.groups_allow), style = MaterialTheme.typography.labelLarge)
                     ToggleRow(stringResource(R.string.groups_allow), settings.groupAllowEnabled) {
                         vm.update { it.copy(groupAllowEnabled = !it.groupAllowEnabled) }
                     }
                     if (settings.groupAllowEnabled && settings.allowGroupIds.isEmpty()) {
                         Text(stringResource(R.string.warn_empty_group_allow), color = MaterialTheme.colorScheme.error)
                     }
-                    GroupChips(groups.groups, settings.allowGroupIds) { vm.toggleGroup(allow = true, id = it) }
-                    Text(stringResource(R.string.groups_block), style = MaterialTheme.typography.labelLarge)
+                    GroupChips(groups.groups, settings.allowGroupIds) { vm.toggleGroupIds(allow = true, ids = it) }
                     ToggleRow(stringResource(R.string.groups_block), settings.groupBlockEnabled) {
                         vm.update { it.copy(groupBlockEnabled = !it.groupBlockEnabled) }
                     }
-                    GroupChips(groups.groups, settings.blockGroupIds) { vm.toggleGroup(allow = false, id = it) }
+                    GroupChips(groups.groups, settings.blockGroupIds) { vm.toggleGroupIds(allow = false, ids = it) }
                 }
             }
         }
     }
 }
 
+/** One chip per title: the same address-book group exists once per account, so ids are merged. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GroupChips(
     groups: List<io.github.kfirs.notificationstogrokbot.contacts.DeviceGroup>,
     selected: List<Long>,
-    onToggle: (Long) -> Unit,
+    onToggle: (List<Long>) -> Unit,
 ) {
+    val byTitle = groups.groupBy { it.title.trim().lowercase() }.values
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        groups.forEach { group ->
+        byTitle.forEach { same ->
+            val ids = same.map { it.id }
             FilterChip(
-                selected = group.id in selected,
-                onClick = { onToggle(group.id) },
-                label = { Text(group.title, maxLines = 1) },
+                selected = ids.any { it in selected },
+                onClick = { onToggle(ids) },
+                label = { Text(same.first().title.trim(), maxLines = 1) },
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WaGroupsCard(settings: MonitorSettings, vm: MonitorViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    SectionCard(stringResource(R.string.wa_groups_title), stringResource(R.string.wa_groups_help)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = settings.waGroupMode == WaGroupMode.OFF,
+                onClick = { vm.setWaGroupMode(WaGroupMode.OFF) },
+                label = { Text(stringResource(R.string.mode_off)) },
+            )
+            FilterChip(
+                selected = settings.waGroupMode == WaGroupMode.BLOCK_SELECTED,
+                onClick = { vm.setWaGroupMode(WaGroupMode.BLOCK_SELECTED) },
+                label = { Text(stringResource(R.string.wa_groups_mode_block)) },
+            )
+            FilterChip(
+                selected = settings.waGroupMode == WaGroupMode.ONLY_SELECTED,
+                onClick = { vm.setWaGroupMode(WaGroupMode.ONLY_SELECTED) },
+                label = { Text(stringResource(R.string.wa_groups_mode_only)) },
+            )
+        }
+        if (settings.waGroupMode == WaGroupMode.ONLY_SELECTED &&
+            settings.seenWaGroups.none { it.choice == WaGroupChoice.FORWARD }
+        ) {
+            Text(stringResource(R.string.wa_groups_warn_none), color = MaterialTheme.colorScheme.error)
+        }
+        if (settings.seenWaGroups.isEmpty()) {
+            Text(stringResource(R.string.wa_groups_empty), style = MaterialTheme.typography.bodyMedium)
+        }
+        settings.seenWaGroups.sortedByDescending { it.lastSeen }.forEach { group ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(group.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    IconButton(onClick = { vm.removeWaGroup(group.key) }) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.wa_groups_remove))
+                    }
+                }
+                Text(
+                    stringResource(
+                        R.string.wa_groups_meta,
+                        group.count,
+                        DateUtils.formatDateTime(
+                            context,
+                            group.lastSeen,
+                            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
+                        ),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = group.choice == WaGroupChoice.FORWARD,
+                        onClick = { vm.toggleWaGroupChoice(group.key, WaGroupChoice.FORWARD) },
+                        label = { Text(stringResource(R.string.wa_groups_forward)) },
+                    )
+                    FilterChip(
+                        selected = group.choice == WaGroupChoice.BLOCK,
+                        onClick = { vm.toggleWaGroupChoice(group.key, WaGroupChoice.BLOCK) },
+                        label = { Text(stringResource(R.string.wa_groups_block)) },
+                    )
+                }
+            }
         }
     }
 }

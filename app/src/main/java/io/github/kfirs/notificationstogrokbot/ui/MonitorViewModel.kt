@@ -14,8 +14,13 @@ import io.github.kfirs.notificationstogrokbot.Language
 import io.github.kfirs.notificationstogrokbot.MonitorApp
 import io.github.kfirs.notificationstogrokbot.contacts.DeviceContact
 import io.github.kfirs.notificationstogrokbot.contacts.GroupLoad
+import io.github.kfirs.notificationstogrokbot.data.LogEntry
+import io.github.kfirs.notificationstogrokbot.filter.HoldReason
 import io.github.kfirs.notificationstogrokbot.filter.MonitorSettings
 import io.github.kfirs.notificationstogrokbot.filter.SavedContact
+import io.github.kfirs.notificationstogrokbot.filter.WaGroupChoice
+import io.github.kfirs.notificationstogrokbot.filter.WaGroupMode
+import io.github.kfirs.notificationstogrokbot.filter.WaGroups
 import io.github.kfirs.notificationstogrokbot.filter.entryFromText
 import io.github.kfirs.notificationstogrokbot.notify.WaListenerService
 import io.github.kfirs.notificationstogrokbot.service.MonitorService
@@ -41,7 +46,7 @@ enum class SaveResult { SAVED, BAD_URL, NO_STORE }
 sealed interface TestUi {
     data object Idle : TestUi
     data object Sending : TestUi
-    data class Ok(val code: Int) : TestUi
+    data class Ok(val code: Int, val body: String) : TestUi
     data class Fail(val detail: String) : TestUi
 }
 
@@ -157,17 +162,24 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         update { it.copy(keywords = it.keywords - phrase) }
     }
 
-    fun toggleGroup(allow: Boolean, id: Long) {
+    fun setWaGroupMode(mode: WaGroupMode) = update { it.copy(waGroupMode = mode) }
+
+    /** Tapping the selected choice again clears it. */
+    fun toggleWaGroupChoice(key: String, choice: WaGroupChoice) = update { settings ->
+        val current = settings.seenWaGroups.firstOrNull { it.key == key }?.choice
+        val next = if (current == choice) WaGroupChoice.UNSET else choice
+        settings.copy(seenWaGroups = WaGroups.setChoice(settings.seenWaGroups, key, next))
+    }
+
+    fun removeWaGroup(key: String) = update { it.copy(seenWaGroups = WaGroups.remove(it.seenWaGroups, key)) }
+
+    /** Address-book groups can share a title across accounts, so one chip sets all their ids. */
+    fun toggleGroupIds(allow: Boolean, ids: List<Long>) {
         update { settings ->
-            if (allow) {
-                val ids = settings.allowGroupIds.toMutableList()
-                if (!ids.remove(id)) ids.add(id)
-                settings.copy(allowGroupIds = ids)
-            } else {
-                val ids = settings.blockGroupIds.toMutableList()
-                if (!ids.remove(id)) ids.add(id)
-                settings.copy(blockGroupIds = ids)
-            }
+            val current = if (allow) settings.allowGroupIds else settings.blockGroupIds
+            val on = ids.none { it in current }
+            val next = if (on) (current + ids).distinct() else current.filter { it !in ids }
+            if (allow) settings.copy(allowGroupIds = next) else settings.copy(blockGroupIds = next)
         }
     }
 
@@ -183,7 +195,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveConnection(url: String, tokenDraft: String): SaveResult {
-        val trimmed = url.trim()
+        val trimmed = io.github.kfirs.notificationstogrokbot.webhook.WebhookClient.normalizeUrl(url)
         if (trimmed.toHttpUrlOrNull()?.scheme != "https") return SaveResult.BAD_URL
         graph.repo.updateSettings { it.copy(webhookUrl = trimmed) }
         if (tokenDraft.isNotBlank()) {
@@ -215,9 +227,27 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                     text = sampleText,
                     at = Payloads.timestamp(System.currentTimeMillis()),
                 )
-                graph.webhook.post(url, token, body)
+                val posted = graph.webhook.post(
+                    io.github.kfirs.notificationstogrokbot.webhook.WebhookClient.normalizeUrl(url),
+                    token,
+                    body,
+                )
+                graph.repo.appendLog(
+                    LogEntry(
+                        id = System.nanoTime(),
+                        atEpochMs = System.currentTimeMillis(),
+                        source = "SMS",
+                        from = "Send test",
+                        preview = sampleText,
+                        forwarded = posted.ok,
+                        reason = if (posted.ok) null else HoldReason.HTTP.name,
+                        httpCode = posted.code,
+                        response = if (posted.ok) posted.body else posted.detail,
+                    ),
+                )
+                posted
             }
-            _test.value = if (result.ok) TestUi.Ok(result.code) else TestUi.Fail(result.detail)
+            _test.value = if (result.ok) TestUi.Ok(result.code, result.body) else TestUi.Fail(result.detail)
         }
     }
 

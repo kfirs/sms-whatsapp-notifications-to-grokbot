@@ -35,7 +35,9 @@ class PayloadTest {
     fun whatsappPayloadUsesTitleForFromAndContact() {
         val raw = Payloads.whatsapp(title = "Family chat", text = "line \"one\"")
         val obj = json.parseToJsonElement(raw).jsonObject
-        assertEquals(setOf("source", "from", "contact", "text"), obj.keys)
+        assertEquals(setOf("source", "from", "contact", "text", "group", "sender", "chat"), obj.keys)
+        assertEquals("", obj.getValue("group").jsonPrimitive.content)
+        assertEquals("unknown", obj.getValue("chat").jsonPrimitive.content)
         assertEquals("whatsapp", obj.getValue("source").jsonPrimitive.content)
         assertEquals("Family chat", obj.getValue("from").jsonPrimitive.content)
         assertEquals("Family chat", obj.getValue("contact").jsonPrimitive.content)
@@ -73,6 +75,83 @@ class PayloadTest {
             assertEquals("application/json; charset=utf-8", recorded.getHeader("Content-Type"))
             assertEquals(body, recorded.body.readUtf8())
             assertEquals("bad ••• here", WebhookClient.sanitize("bad $token here", token))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun whatsappGroupPayloadAddsGroupAndSenderButKeepsFromAndContact() {
+        val raw = Payloads.whatsapp(title = "Dan", text = "hi", group = "Family", sender = "Dan", chat = "group")
+        val obj = json.parseToJsonElement(raw).jsonObject
+        assertEquals("Dan", obj.getValue("from").jsonPrimitive.content)
+        assertEquals("Dan", obj.getValue("contact").jsonPrimitive.content)
+        assertEquals("Family", obj.getValue("group").jsonPrimitive.content)
+        assertEquals("Dan", obj.getValue("sender").jsonPrimitive.content)
+        assertEquals("group", obj.getValue("chat").jsonPrimitive.content)
+    }
+
+    @Test
+    fun smsPayloadKeysAreUnchanged() {
+        val obj = json.parseToJsonElement(Payloads.sms("050", "", "x", "t")).jsonObject
+        assertEquals(setOf("source", "from", "contact", "text", "at"), obj.keys)
+    }
+
+    @Test
+    fun tokenAndUrlAreCleaned() {
+        assertEquals("abc123", WebhookClient.normalizeToken("  abc123\n"))
+        assertEquals("abc123", WebhookClient.normalizeToken("Bearer abc123"))
+        assertEquals("abc123", WebhookClient.normalizeToken("bearer   \"abc123\"\r\n"))
+        assertEquals("abc123", WebhookClient.normalizeToken("abc\n123"))
+        assertEquals("abc123", WebhookClient.normalizeToken("\u200Babc123\uFEFF"))
+        assertEquals("https://x.test/a/b", WebhookClient.normalizeUrl(" https://x.test/a/\nb \u200B"))
+        assertEquals("https://x.test/a", WebhookClient.normalizeUrl("<https://x.test/a>"))
+    }
+
+    @Test
+    fun headerCarriesCleanedSecretEvenWhenPastedWithNewlineAndBearerPrefix() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{\"ok\":true}"))
+        server.start()
+        try {
+            val result = WebhookClient(OkHttpClient()).post(
+                url = " " + server.url("/hook").toString() + "\n",
+                token = "Bearer secret-1\n",
+                body = "{}",
+                requireHttps = false,
+            )
+            assertTrue(result.ok)
+            assertEquals("{\"ok\":true}", result.body)
+            val recorded = server.takeRequest()
+            assertEquals("Bearer secret-1", recorded.getHeader("Authorization"))
+            assertEquals("POST", recorded.method)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun onlyTwoXxIsSuccessAndErrorBodyIsReported() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(401).setBody("{\"code\":\"error\",\"message\":\"Invalid API key\"}"))
+        server.enqueue(MockResponse().setResponseCode(400).setBody("bad body"))
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "https://example.com/"))
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.start()
+        try {
+            val client = WebhookClient(OkHttpClient.Builder().followRedirects(false).build())
+            val url = server.url("/hook").toString()
+            val unauthorized = client.post(url, "wrong", "{}", requireHttps = false)
+            assertFalse(unauthorized.ok)
+            assertEquals(401, unauthorized.code)
+            assertTrue(unauthorized.detail.contains("Invalid API key"))
+            assertFalse(client.post(url, "t", "{}", requireHttps = false).ok)
+            val redirect = client.post(url, "t", "{}", requireHttps = false)
+            assertFalse(redirect.ok)
+            assertEquals(302, redirect.code)
+            val empty = client.post(url, "t", "{}", requireHttps = false)
+            assertTrue(empty.ok)
+            assertEquals(204, empty.code)
         } finally {
             server.shutdown()
         }

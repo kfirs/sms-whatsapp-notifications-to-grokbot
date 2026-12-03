@@ -10,11 +10,15 @@ import io.github.kfirs.notificationstogrokbot.filter.FilterEngine
 import io.github.kfirs.notificationstogrokbot.filter.HoldReason
 import io.github.kfirs.notificationstogrokbot.filter.Incoming
 import io.github.kfirs.notificationstogrokbot.filter.Source
+import io.github.kfirs.notificationstogrokbot.filter.WaGroups
 import io.github.kfirs.notificationstogrokbot.service.MonitorService
 import io.github.kfirs.notificationstogrokbot.webhook.Payloads
 import io.github.kfirs.notificationstogrokbot.webhook.WebhookClient
 import java.time.Instant
 import java.time.ZoneId
+
+/** What happened to one message. Only FORWARDED means the webhook answered with HTTP 2xx. */
+enum class Outcome { DISABLED, FILTERED, FORWARDED, FAILED }
 
 class Ingress(
     private val context: Context,
@@ -26,8 +30,9 @@ class Ingress(
 ) {
     private var bookCache = ContactBook()
     private var bookAt = 0L
+    private val recent = HashMap<String, Pair<Long, Outcome>>()
 
-    fun onSms(from: String, body: String, atEpochMs: Long) {
+    fun onSms(from: String, body: String, atEpochMs: Long): Outcome {
         val message = Incoming(
             source = Source.SMS,
             fromRaw = from,
@@ -36,7 +41,7 @@ class Ingress(
             atEpochMs = atEpochMs,
             senderNumbers = listOf(from),
         )
-        handle(message, dedupKey = "sms|$from|$body")
+        return handle(message, dedupKey = "sms|$from|$body")
     }
 
     fun onWhatsApp(
@@ -46,7 +51,8 @@ class Ingress(
         kind: io.github.kfirs.notificationstogrokbot.filter.WaKind,
         senderNames: List<String>,
         postedAt: Long,
-    ) {
+        groupName: String? = null,
+    ): Outcome {
         val message = Incoming(
             source = Source.WHATSAPP,
             fromRaw = title,
@@ -55,16 +61,35 @@ class Ingress(
             packageName = packageName,
             waKind = kind,
             senderNames = senderNames,
+            groupName = groupName,
             atEpochMs = postedAt,
         )
-        handle(message, dedupKey = "wa|$packageName|$title|$text")
+        return handle(message, dedupKey = "wa|$packageName|$title|${groupName.orEmpty()}|${senderNames.firstOrNull().orEmpty()}|$text")
     }
 
-    private fun handle(message: Incoming, dedupKey: String) {
+    private fun handle(message: Incoming, dedupKey: String): Outcome {
+        val outcome = process(message, dedupKey)
+        synchronized(recent) {
+            val now = System.currentTimeMillis()
+            recent.values.removeAll { now - it.first > RECENT_MS }
+            if (outcome != Outcome.DISABLED) recent[dedupKey] = now to outcome
+        }
+        if (outcome == Outcome.FAILED) deduper.forget(dedupKey)
+        return outcome
+    }
+
+    private fun process(message: Incoming, dedupKey: String): Outcome {
         val settings = repo.settings.value
-        if (!settings.monitorEnabled) return
+        if (!settings.monitorEnabled) return Outcome.DISABLED
         val now = System.currentTimeMillis()
-        if (deduper.isDuplicate(dedupKey, now)) return
+        if (deduper.isDuplicate(dedupKey, now)) {
+            return synchronized(recent) { recent[dedupKey]?.second } ?: Outcome.FILTERED
+        }
+        // Remember every WhatsApp group name, also when a filter holds the message.
+        val groupName = message.groupName
+        if (message.source == Source.WHATSAPP && !groupName.isNullOrBlank() && engine.isWaGroupMessage(message)) {
+            repo.updateSettings { it.copy(seenWaGroups = WaGroups.record(it.seenWaGroups, groupName, now)) }
+        }
         MonitorService.start(context)
 
         val book = book()
@@ -88,7 +113,7 @@ class Ingress(
                     httpCode = 0,
                 ),
             )
-            return
+            return Outcome.FILTERED
         }
 
         val token = repo.token()
@@ -96,9 +121,9 @@ class Ingress(
             repo.appendLog(
                 entry(message, contactName, preview, false, HoldReason.NO_TOKEN, categories, 0),
             )
-            return
+            return Outcome.FILTERED
         }
-        val url = settings.webhookUrl.trim()
+        val url = WebhookClient.normalizeUrl(settings.webhookUrl)
         val json = if (message.source == Source.SMS) {
             Payloads.sms(
                 from = message.fromRaw,
@@ -107,7 +132,17 @@ class Ingress(
                 at = Payloads.timestamp(message.atEpochMs),
             )
         } else {
-            Payloads.whatsapp(title = message.title, text = message.text)
+            Payloads.whatsapp(
+                title = message.title,
+                text = message.text,
+                group = message.groupName,
+                sender = message.senderNames.firstOrNull(),
+                chat = when (message.waKind) {
+                    io.github.kfirs.notificationstogrokbot.filter.WaKind.GROUP -> "group"
+                    io.github.kfirs.notificationstogrokbot.filter.WaKind.DIRECT -> "direct"
+                    else -> "unknown"
+                },
+            )
         }
         val result = webhook.post(url, token, json)
         val reason = when {
@@ -124,8 +159,10 @@ class Ingress(
                 reason = reason,
                 categories = categories,
                 httpCode = result.code,
+                response = if (result.ok) result.body else result.detail,
             ),
         )
+        return if (result.ok) Outcome.FORWARDED else Outcome.FAILED
     }
 
     private fun entry(
@@ -136,8 +173,11 @@ class Ingress(
         reason: HoldReason?,
         categories: List<String>,
         httpCode: Int,
+        response: String = "",
     ): LogEntry {
         val shownFrom = when {
+            message.source == Source.WHATSAPP && !message.groupName.isNullOrBlank() ->
+                listOfNotNull(message.groupName, message.senderNames.firstOrNull()).joinToString(" · ")
             message.source == Source.SMS && contactName.isNotBlank() -> contactName
             message.fromRaw.isNotBlank() -> message.fromRaw
             else -> message.title
@@ -152,6 +192,7 @@ class Ingress(
             reason = reason?.name,
             categories = categories,
             httpCode = httpCode,
+            response = response,
         )
     }
 
@@ -170,5 +211,6 @@ class Ingress(
     private companion object {
         const val PREVIEW = 180
         const val BOOK_TTL_MS = 60_000L
+        const val RECENT_MS = 60_000L
     }
 }

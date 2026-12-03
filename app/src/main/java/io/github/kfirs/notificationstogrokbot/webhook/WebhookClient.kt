@@ -11,6 +11,8 @@ data class WebhookResult(
     val ok: Boolean,
     val code: Int,
     val detail: String,
+    /** Start of the response body (token removed), to show why a request was refused. */
+    val body: String = "",
 )
 
 class WebhookClient(
@@ -24,10 +26,16 @@ class WebhookClient(
         }
         return try {
             client.newCall(request).execute().use { response ->
+                val text = try {
+                    sanitize(response.body?.string().orEmpty().trim(), token)
+                } catch (_: Exception) {
+                    ""
+                }
                 if (response.isSuccessful) {
-                    WebhookResult(ok = true, code = response.code, detail = "")
+                    WebhookResult(ok = true, code = response.code, detail = "", body = text)
                 } else {
-                    WebhookResult(ok = false, code = response.code, detail = "HTTP ${response.code}")
+                    val shown = if (text.isEmpty()) "HTTP ${response.code}" else "HTTP ${response.code}: $text"
+                    WebhookResult(ok = false, code = response.code, detail = shown, body = text)
                 }
             }
         } catch (error: Exception) {
@@ -48,16 +56,32 @@ class WebhookClient(
             .build()
 
         fun buildRequest(url: String, token: String, body: String, requireHttps: Boolean = true): Request {
-            val parsed = url.trim().toHttpUrlOrNull()
+            val parsed = normalizeUrl(url).toHttpUrlOrNull()
                 ?: throw IllegalArgumentException("invalid url")
             if (requireHttps && parsed.scheme != "https") {
                 throw IllegalArgumentException("https URL required")
             }
             return Request.Builder()
                 .url(parsed)
-                .header("Authorization", "Bearer $token")
+                .header("Authorization", "Bearer ${normalizeToken(token)}")
                 .post(body.toRequestBody(jsonType))
                 .build()
+        }
+
+        private val invisible = Regex("[\\s\\u200B-\\u200F\\u2060\\uFEFF]")
+
+        /** Removes spaces, line breaks, zero-width characters and wrapping quotes from a pasted URL. */
+        fun normalizeUrl(raw: String): String =
+            invisible.replace(raw, "").trim('"', '\'', '<', '>', '`')
+
+        /**
+         * Cleans a pasted secret: drops a leading "Bearer ", wrapping quotes, and any
+         * whitespace or zero-width characters, which would break the header.
+         */
+        fun normalizeToken(raw: String): String {
+            var value = raw.trim().replace(Regex("^bearer\\s+", RegexOption.IGNORE_CASE), "")
+            value = value.trim().trim('"', '\'', '<', '>', '`')
+            return invisible.replace(value, "")
         }
 
         fun sanitize(message: String, token: String): String {

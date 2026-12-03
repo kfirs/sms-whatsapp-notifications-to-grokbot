@@ -118,6 +118,7 @@
     <string name="token_removed">Token removed</string>
     <string name="test_sending">Sending…</string>
     <string name="test_ok">Test sent (HTTP %1$d).</string>
+    <string name="test_ok_body">Test sent (HTTP %1$d). Response: %2$s</string>
     <string name="test_fail">Test failed: %1$s</string>
     <string name="secure_store_failed">Encrypted storage is unavailable on this phone, so the token cannot be saved.</string>
 
@@ -125,6 +126,9 @@
     <string name="channels_title">Channels</string>
     <string name="channel_sms">SMS</string>
     <string name="channel_wa">WhatsApp and WhatsApp Business</string>
+    <string name="remove_title">Dismiss after forwarding</string>
+    <string name="remove_help">Off by default. When on, a notification is removed only after every message in it reached the webhook (HTTP 2xx). The message stays in WhatsApp and in your messaging app. Held, filtered, or failed messages keep their notification. SMS notifications from the default messaging app are removed too, when the app shows the text.</string>
+    <string name="remove_toggle">Remove notification after forwarding</string>
     <string name="channels_help">Both channels stay on until you turn one off.</string>
 
     <string name="mode_off">Off</string>
@@ -143,8 +147,21 @@
     <string name="warn_empty_allow">The list is empty, so every message will be held while this is on.</string>
     <string name="selected_count">%1$d selected</string>
 
-    <string name="groups_title">Contact groups</string>
-    <string name="groups_help">Groups from the phone address book. This is separate from WhatsApp group chats.</string>
+    <string name="groups_title">Address-book groups (not WhatsApp)</string>
+    <string name="groups_help">Groups from the phone address book, such as My Contacts or Starred. This is separate from WhatsApp group chats, which have their own section below.</string>
+    <string name="hold_wa_group_blocked">Blocked WhatsApp group</string>
+    <string name="hold_wa_group_not_selected">WhatsApp group not selected</string>
+    <string name="restriction_wa_groups">WhatsApp groups</string>
+    <string name="wa_groups_title">WhatsApp groups</string>
+    <string name="wa_groups_help">Group names are collected from WhatsApp notifications, also for messages a filter holds. Mark each group Forward or Block. Direct chats are never affected. Unmarked groups are forwarded, except in Only selected.</string>
+    <string name="wa_groups_mode_block">Block selected</string>
+    <string name="wa_groups_mode_only">Only selected</string>
+    <string name="wa_groups_warn_none">No group is marked Forward, so every WhatsApp group message will be held while this is on.</string>
+    <string name="wa_groups_empty">No WhatsApp group was seen yet. Names appear here after the first group message arrives.</string>
+    <string name="wa_groups_meta">%1$d messages · last %2$s</string>
+    <string name="wa_groups_forward">Forward</string>
+    <string name="wa_groups_block">Block</string>
+    <string name="wa_groups_remove">Remove from list</string>
     <string name="groups_allow">Only these groups</string>
     <string name="groups_block">Block these groups</string>
     <string name="groups_empty">No contact groups were found, so the group controls are hidden.</string>

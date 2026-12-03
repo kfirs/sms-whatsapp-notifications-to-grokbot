@@ -21,6 +21,7 @@ data class LogEntry(
     val reason: String? = null,
     val categories: List<String> = emptyList(),
     val httpCode: Int = 0,
+    val response: String = "",
 )
 
 /**

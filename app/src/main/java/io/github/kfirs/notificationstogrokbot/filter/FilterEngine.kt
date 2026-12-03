@@ -100,6 +100,14 @@ class FilterEngine {
             }
         }
 
+        if (message.source == Source.WHATSAPP && settings.waGroupMode != WaGroupMode.OFF && isWaGroupMessage(message)) {
+            val choice = WaGroups.choiceFor(settings.seenWaGroups, message.groupName)
+            if (choice == WaGroupChoice.BLOCK) return HoldReason.WA_GROUP_BLOCKED
+            if (settings.waGroupMode == WaGroupMode.ONLY_SELECTED && choice != WaGroupChoice.FORWARD) {
+                return HoldReason.WA_GROUP_NOT_SELECTED
+            }
+        }
+
         if (settings.quietMode != QuietMode.OFF) {
             val inside = inWindow(localMinuteOfDay, settings.quietStartMinute, settings.quietEndMinute)
             if (settings.quietMode == QuietMode.ONLY_DURING && !inside) return HoldReason.QUIET_OUTSIDE
@@ -107,6 +115,10 @@ class FilterEngine {
         }
         return null
     }
+
+    /** A WhatsApp group chat, also when only the conversation title tells it. Direct chats never match. */
+    fun isWaGroupMessage(message: Incoming): Boolean =
+        message.waKind == WaKind.GROUP || (message.waKind == WaKind.UNKNOWN && !message.groupName.isNullOrBlank())
 
     /**
      * true when the sender is not in contacts, false when they are (or they are on the
@@ -251,6 +263,11 @@ class Deduper(private val windowMs: Long = 12_000L) {
         if (previous != null && nowMs - previous < windowMs) return true
         seen[key] = nowMs
         return false
+    }
+
+    @Synchronized
+    fun forget(key: String) {
+        seen.remove(key)
     }
 }
 

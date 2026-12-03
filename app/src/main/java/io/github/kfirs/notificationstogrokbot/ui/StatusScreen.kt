@@ -35,6 +35,7 @@ import io.github.kfirs.notificationstogrokbot.filter.MonitorSettings
 import io.github.kfirs.notificationstogrokbot.filter.QuietMode
 import io.github.kfirs.notificationstogrokbot.filter.TriMode
 import io.github.kfirs.notificationstogrokbot.filter.WaChatMode
+import io.github.kfirs.notificationstogrokbot.filter.WaGroupMode
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -253,6 +254,17 @@ private fun LogRow(entry: LogEntry, whenLabel: String) {
                     }
                 }
             }
+            if (entry.httpCode > 0 || entry.response.isNotBlank()) {
+                Text(
+                    text = listOfNotNull(
+                        if (entry.httpCode > 0) "HTTP ${entry.httpCode}" else null,
+                        entry.response.takeIf { it.isNotBlank() },
+                    ).joinToString(": "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                )
+            }
             val reason = entry.reason?.let { runCatching { HoldReason.valueOf(it) }.getOrNull() }
             if (!entry.forwarded && reason != null) {
                 val extra = if (reason == HoldReason.HTTP && entry.httpCode > 0) {
@@ -283,6 +295,7 @@ private fun restrictionLabels(settings: MonitorSettings): List<Int> {
     if (settings.businessMode != TriMode.OFF) ids += R.string.restriction_business
     if (settings.keywordMode != TriMode.OFF) ids += R.string.restriction_keywords
     if (settings.waChatMode != WaChatMode.OFF) ids += R.string.restriction_wa_type
+    if (settings.waGroupMode != WaGroupMode.OFF) ids += R.string.restriction_wa_groups
     if (settings.quietMode != QuietMode.OFF) ids += R.string.restriction_quiet
     return ids
 }
@@ -312,6 +325,8 @@ fun reasonLabel(reason: HoldReason): Int = when (reason) {
     HoldReason.NO_KEYWORD -> R.string.hold_no_keyword
     HoldReason.WA_NOT_DIRECT -> R.string.hold_wa_direct
     HoldReason.WA_NOT_GROUP -> R.string.hold_wa_group
+    HoldReason.WA_GROUP_BLOCKED -> R.string.hold_wa_group_blocked
+    HoldReason.WA_GROUP_NOT_SELECTED -> R.string.hold_wa_group_not_selected
     HoldReason.QUIET_OUTSIDE -> R.string.hold_quiet_out
     HoldReason.QUIET_INSIDE -> R.string.hold_quiet_in
     HoldReason.NO_TOKEN -> R.string.hold_no_token

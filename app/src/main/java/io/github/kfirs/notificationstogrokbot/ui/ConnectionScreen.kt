@@ -119,7 +119,11 @@ fun ConnectionScreen(vm: MonitorViewModel) {
                 val result = when (val current = test) {
                     TestUi.Idle -> notice
                     TestUi.Sending -> stringResource(R.string.test_sending)
-                    is TestUi.Ok -> stringResource(R.string.test_ok, current.code)
+                    is TestUi.Ok -> if (current.body.isBlank()) {
+                        stringResource(R.string.test_ok, current.code)
+                    } else {
+                        stringResource(R.string.test_ok_body, current.code, current.body)
+                    }
                     is TestUi.Fail -> stringResource(R.string.test_fail, current.detail)
                 }
                 if (!result.isNullOrBlank()) {

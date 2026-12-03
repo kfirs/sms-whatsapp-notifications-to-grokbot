@@ -36,7 +36,7 @@ class Repository(context: Context) {
     }
 
     fun setToken(token: String) {
-        secure.setToken(token.trim())
+        secure.setToken(io.github.kfirs.notificationstogrokbot.webhook.WebhookClient.normalizeToken(token))
         _tokenSaved.value = secure.hasToken()
     }
 
@@ -45,7 +45,7 @@ class Repository(context: Context) {
         _tokenSaved.value = false
     }
 
-    fun token(): String = secure.token()
+    fun token(): String = io.github.kfirs.notificationstogrokbot.webhook.WebhookClient.normalizeToken(secure.token())
 
     fun appendLog(entry: LogEntry) {
         synchronized(lock) {
